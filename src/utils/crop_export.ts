@@ -6,6 +6,8 @@ const JPEG_QUALITIES = [ 0.92, 0.8, 0.65, 0.5 ];
 const SIZE_STEP = 0.85;
 const MAX_SHRINK_STEPS = 8;
 
+export class UploadSizeError extends Error {}
+
 function integer_source_rect( rect: CropRect, image_width: number, image_height: number ): CropRect {
 	const x = Math.max( 0, Math.floor( rect.x ) );
 	const y = Math.max( 0, Math.floor( rect.y ) );
@@ -121,7 +123,7 @@ export async function export_crop( source: ImageSource, rect: CropRect, mime: st
 
 	if ( last_blob && last_blob.size <= max_bytes ) { return last_blob; }
 
-	throw new Error( 'canvas export too large' );
+	throw new UploadSizeError( 'canvas export too large' );
 }
 
 export async function prepare_upload_file( file: File,
@@ -138,19 +140,27 @@ export async function prepare_upload_file( file: File,
 		pass_through_default_cover?: boolean;
 	},
 ): Promise<File> {
-	if ( options.skip_crop || !options.crop || options.image_width <= 0 || options.image_height <= 0 ) { return file; }
+	const { crop, image_width, image_height, aspect } = options;
+	const fits = file.size <= options.max_bytes;
 
-	if ( is_identity_crop( options.crop, options.image_width, options.image_height ) ) { return file; }
+	if ( options.skip_crop || !crop || image_width <= 0 || image_height <= 0 ) {
+		if ( !fits ) { throw new UploadSizeError( 'original too large' ); }
 
-	if ( options.pass_through_default_cover && options.aspect && is_default_cover_crop( options.crop, options.image_width, options.image_height, options.aspect ) ) { return file; }
+		return file;
+	}
+
+	const untouched = is_identity_crop( crop, image_width, image_height ) || ( options.pass_through_default_cover && aspect && is_default_cover_crop( crop, image_width, image_height, aspect ) );
+	if ( untouched && fits ) { return file; }
 
 	const source = options.source || await load_image_source( file );
 	try {
 		const loaded = source_size( source );
-		const rect = map_rect( options.crop, options.image_width, options.image_height, loaded.width, loaded.height );
+
+		const rect = untouched ? { x: 0, y: 0, ...loaded } : map_rect( crop, image_width, image_height, loaded.width, loaded.height );
+		const max_height = untouched && options.pass_through_default_cover ? options.max_width : options.max_height;
 
 		let mime = export_mime_for_file( file );
-		const blob = await export_crop( source, rect, mime, options.max_bytes, options.max_width, options.max_height );
+		const blob = await export_crop( source, rect, mime, options.max_bytes, options.max_width, max_height );
 
 		mime = blob.type || mime;
 

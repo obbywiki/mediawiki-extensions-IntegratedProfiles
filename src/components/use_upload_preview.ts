@@ -3,6 +3,9 @@ import { msg } from '../utils/api';
 import { ImageDimensionsError } from '../utils/image_dimensions';
 import { inspect_image_file } from '../utils/image_meta';
 
+// Inspection reads the whole file before we can check dimensions or detect animation.
+const MAX_SOURCE_BYTES = 32 * 1024 * 1024;
+
 type UploadPreview = {
 	file_input: Ref<HTMLInputElement | null>;
 	error_message: Ref<string>;
@@ -73,7 +76,7 @@ export function use_upload_preview( can_upload: ComputedRef<boolean>, can_upload
 		const generation = ++pick_generation;
 		inspecting_file.value = false;
 
-		if ( file.size > max_bytes.value ) {
+		if ( file.size > Math.max( MAX_SOURCE_BYTES, max_bytes.value ) ) {
 			error_message.value = msg( messages.size );
 			input.value = '';
 
@@ -102,6 +105,13 @@ export function use_upload_preview( can_upload: ComputedRef<boolean>, can_upload
 		}
 
 		if ( generation !== pick_generation ) { return; }
+
+		if ( animated && file.size > max_bytes.value ) {
+			error_message.value = msg( messages.size );
+			input.value = '';
+
+			return;
+		}
 
 		if ( animated && !can_upload_animated.value ) {
 			error_message.value = msg( messages.animated );

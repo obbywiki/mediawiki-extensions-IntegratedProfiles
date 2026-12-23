@@ -160,7 +160,7 @@ import {
 	upload_avatar
 } from '../utils/api';
 import { AVATAR_ASPECT, AVATAR_MAX_EDGE, type CropRect } from '../utils/crop';
-import { prepare_upload_file } from '../utils/crop_export';
+import { prepare_upload_file, UploadSizeError } from '../utils/crop_export';
 import { contain_modal_focus } from '../utils/modal_focus';
 import { use_upload_preview } from './use_upload_preview';
 
@@ -300,7 +300,9 @@ async function on_confirm(): Promise<void> {
 	error_message.value = '';
 	try {
 		let to_upload = file;
-		if ( !skip_crop.value && cropper_el.value ) {
+		if ( !skip_crop.value ) {
+			if ( !cropper_el.value ) { return; }
+
 			const size = cropper_el.value.get_image_size();
 
 			try {
@@ -314,8 +316,8 @@ async function on_confirm(): Promise<void> {
 					max_width: AVATAR_MAX_EDGE,
 					max_height: AVATAR_MAX_EDGE
 				} );
-			} catch {
-				error_message.value = msg( 'integratedprofiles-avatar-error' );
+			} catch ( err ) {
+				error_message.value = msg( err instanceof UploadSizeError ? 'integratedprofiles-error-avatar-size' : 'integratedprofiles-avatar-error' );
 
 				return;
 			}

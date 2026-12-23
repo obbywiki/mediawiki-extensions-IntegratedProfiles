@@ -150,7 +150,7 @@ import type { IntegratedProfilesConfig } from '../types/mw';
 import ImageCropper from './ImageCropper.vue';
 import { apply_payload_to_dom, delete_banner, msg, upload_banner } from '../utils/api';
 import { BANNER_GUIDE_ASPECT, BANNER_MAX_WIDTH, banner_output_max_height, read_banner_frame_aspect, type CropRect } from '../utils/crop';
-import { prepare_upload_file } from '../utils/crop_export';
+import { prepare_upload_file, UploadSizeError } from '../utils/crop_export';
 import { contain_modal_focus } from '../utils/modal_focus';
 import { use_upload_preview } from './use_upload_preview';
 
@@ -319,8 +319,11 @@ async function on_confirm(): Promise<void> {
 	error_message.value = '';
 	try {
 		let to_upload = file;
-		if ( !skip_crop.value && cropper_el.value ) {
+		if ( !skip_crop.value ) {
+			if ( !cropper_el.value ) { return; }
+
 			const size = cropper_el.value.get_image_size();
+
 			try {
 				to_upload = await prepare_upload_file( file, {
 					skip_crop: false,
@@ -334,8 +337,8 @@ async function on_confirm(): Promise<void> {
 					aspect: banner_aspect.value,
 					pass_through_default_cover: true
 				} );
-			} catch {
-				error_message.value = msg( 'integratedprofiles-banner-error' );
+			} catch ( err ) {
+				error_message.value = msg( err instanceof UploadSizeError ? 'integratedprofiles-error-banner-size' : 'integratedprofiles-banner-error' );
 				return;
 			}
 		}
